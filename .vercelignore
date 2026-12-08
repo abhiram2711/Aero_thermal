@@ -1,0 +1,13 @@
+__pycache__/
+*.py
+*.pt
+*.db
+*.pyc
+data/
+firmware/
+tests/
+thermal_captures/
+*.bat
+requirements.txt
+README.md
+.git/

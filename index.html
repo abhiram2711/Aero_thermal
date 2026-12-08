@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aero Thermal Edge — SAR Intelligence Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Status & Connection Bar -->
+    <header class="top-bar">
+      <div class="top-left">
+        <span class="session-pill disconnected" id="session-state-pill">DISCONNECTED</span>
+        <div>
+          <div class="mission-name" id="mission-name">Aero Thermal Edge // SAR Console</div>
+          <div class="mission-meta tabular" id="mission-met">MET 00:00:00 · FPS 0.0 · Packet age: —</div>
+        </div>
+      </div>
+
+      <div class="top-center">
+        <div class="conn-group">
+          <input
+            id="ws-url-input"
+            class="input-ctrl tabular"
+            type="text"
+            value="ws://localhost:8765"
+            placeholder="ws://localhost:8765 or https://xxx.trycloudflare.com"
+            aria-label="Backend Server or Tunnel URL"
+            spellcheck="false"
+          />
+          <button id="btn-ws-connect" class="btn btn-primary" type="button">Connect</button>
+          <button id="btn-sim-toggle" class="btn" type="button">Simulation</button>
+          <button id="btn-telegram-test" class="btn" type="button">Test Telegram</button>
+        </div>
+      </div>
+
+      <div class="top-right">
+        <div class="status-chips">
+          <span class="chip" id="chip-humans">Est. Humans: 0</span>
+          <span class="chip" id="chip-battery">BAT: Unavailable</span>
+          <span class="chip" id="chip-link">LINK: Offline</span>
+          <span class="chip" id="chip-gps">GPS: No fix</span>
+          <span class="chip" id="chip-ai">AI: Unavailable</span>
+        </div>
+        <div class="clocks tabular">
+          <div class="clock-utc" id="clock-utc">--:--:-- UTC</div>
+          <div class="clock-local" id="clock-local">--- · --:--:--</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Persistent Critical / High Alert Banner -->
+    <div class="alert-banner hidden" id="alert-banner" role="alert">
+      <div class="banner-left">
+        <span class="sev-badge" id="banner-sev-badge"></span>
+        <span class="banner-text" id="banner-text"></span>
+      </div>
+      <div class="banner-actions">
+        <button id="btn-banner-ack" class="btn btn-danger" type="button">Acknowledge</button>
+        <button id="btn-banner-view" class="btn" type="button">Inspect</button>
+        <button id="btn-mute-toggle" class="btn" type="button">Sound: Muted</button>
+        <button id="btn-pulse-toggle" class="btn" type="button">Pulse: On</button>
+      </div>
+    </div>
+
+    <!-- Main Workspace: Left Navigation Sidebar + Active View -->
+    <div class="workspace">
+      <aside class="sidebar">
+        <nav class="side-nav" aria-label="Dashboard Sections">
+          <button class="nav-item active" data-view="OVERVIEW" type="button">
+            <span>Live Overview</span>
+            <span class="nav-badge" id="nav-badge-live">LIVE</span>
+          </button>
+          <button class="nav-item" data-view="MAP" type="button">
+            <span>Map &amp; Locations</span>
+            <span class="nav-badge" id="nav-badge-pins">0 pins</span>
+          </button>
+          <button class="nav-item" data-view="ALERTS" type="button">
+            <span>Alerts &amp; Detections</span>
+            <span class="nav-badge alert" id="nav-badge-alerts">0</span>
+          </button>
+          <button class="nav-item" data-view="SENSORS" type="button">
+            <span>Sensors &amp; UAV</span>
+            <span class="nav-badge" id="nav-badge-sensors">0/2</span>
+          </button>
+          <button class="nav-item" data-view="TIMELINE" type="button">
+            <span>Timeline &amp; Replay</span>
+            <span class="nav-badge" id="nav-badge-timeline">0</span>
+          </button>
+          <button class="nav-item" data-view="ANALYTICS" type="button">
+            <span>Stats &amp; Export</span>
+            <span class="nav-badge">CSV/PDF</span>
+          </button>
+        </nav>
+
+        <!-- Persistent Side Summary: Location, Count, Day, Time, Temp, Link -->
+        <div class="side-summary">
+          <div class="side-summary-title">Live Situational Summary</div>
+          <div class="side-kv tabular">
+            <div><span>Day / Date</span><strong id="side-date">—</strong></div>
+            <div><span>Est. Humans</span><strong id="side-humans">0</strong></div>
+            <div><span>Peak / Min Temp</span><strong id="side-temp">— / — °C</strong></div>
+            <div><span>Location</span><strong id="side-location">No GPS fix</strong></div>
+            <div><span>Map Link</span><strong id="side-map-link">—</strong></div>
+            <div><span>Server Link</span><strong id="side-server-link">Disconnected</strong></div>
+          </div>
+
+          <div class="side-lkl-box">
+            <div class="side-lkl-head">
+              <span>Last Known Detection</span>
+              <div class="panel-actions">
+                <button id="btn-coord-format" class="btn btn-xs" type="button">DD</button>
+                <button id="btn-copy-lkl" class="btn btn-xs" type="button">Copy</button>
+              </div>
+            </div>
+            <div id="lkl-body" class="lkl-body">
+              <div class="empty-state">No unresolved Critical or High detections.</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main-stage">
+        <!-- VIEW 1: LIVE OVERVIEW (Clean Dual Feeds + Map) -->
+        <section class="view-pane active" id="view-OVERVIEW">
+          <div class="overview-feeds">
+            <!-- CAM-01 -->
+            <article class="panel feed-panel">
+              <div class="panel-header">
+                <div class="panel-title-wrap">
+                  <span class="panel-code">CAM-01</span>
+                  <h2>Optical Feed (RGB)</h2>
+                  <span class="status-pill" id="cam-stream-status">Offline</span>
+                </div>
+                <div class="panel-actions">
+                  <label class="toggle-chk"><input type="checkbox" id="chk-boxes" checked /> Boxes</label>
+                  <label class="toggle-chk"><input type="checkbox" id="chk-labels" checked /> Labels</label>
+                  <label class="toggle-chk"><input type="checkbox" id="chk-conf" checked /> Conf</label>
+                  <button id="btn-flash-toggle" class="btn btn-sm" type="button">Flash: Off</button>
+                </div>
+              </div>
+              <div class="viewport">
+                <img id="optical-mjpeg" class="mjpeg-rgb" crossorigin="anonymous" alt="ESP32-CAM Live RGB Stream" />
+                <canvas id="optical-canvas" width="640" height="480"></canvas>
+              </div>
+              <div class="panel-footer">
+                <div class="cam-src-group">
+                  <input id="cam-url-input" class="input-ctrl input-sm tabular" type="text" placeholder="Camera IP or Stream URL" />
+                  <button id="btn-cam-set" class="btn btn-sm" type="button">SET CAM</button>
+                  <span class="error-inline" id="cam-error-msg"></span>
+                </div>
+                <span class="meta-inline tabular" id="cam-meta">640×480 · —</span>
+              </div>
+            </article>
+
+            <!-- IR-02 -->
+            <article class="panel feed-panel">
+              <div class="panel-header">
+                <div class="panel-title-wrap">
+                  <span class="panel-code">IR-02</span>
+                  <h2>Thermal Matrix (AMG8833)</h2>
+                  <span class="status-pill" id="ir-human-count">Est. Humans: 0</span>
+                </div>
+                <div class="panel-actions">
+                  <button id="btn-palette-toggle" class="btn btn-sm" type="button">Palette: Blue–Red</button>
+                </div>
+              </div>
+              <div class="viewport">
+                <canvas id="thermal-canvas" width="480" height="480"></canvas>
+                <div class="thermal-legend tabular">
+                  <span id="legend-max">— °C</span>
+                  <div class="legend-bar" id="legend-bar"></div>
+                  <span id="legend-min">— °C</span>
+                </div>
+              </div>
+              <div class="panel-footer">
+                <div class="temp-stats tabular">
+                  <span>Min: <strong id="temp-min">— °C</strong></span>
+                  <span>Centre: <strong id="temp-center">— °C</strong></span>
+                  <span>Max: <strong id="temp-max">— °C</strong></span>
+                </div>
+                <span class="sensor-note">AMG8833 8×8 · Range unmeasured</span>
+              </div>
+            </article>
+          </div>
+
+          <!-- Compact Overview Map Strip (also expands in Map & Locations tab) -->
+          <article class="panel overview-map-panel" id="map-panel-host">
+            <div class="panel-header">
+              <div class="panel-title-wrap">
+                <span class="panel-code">NAV-03</span>
+                <h2>Tactical Map &amp; Detection Markers</h2>
+                <span class="status-pill" id="map-human-summary">Est. Humans: 0 · No GPS</span>
+                <span class="meta-inline tabular" id="map-cursor-coords">Cursor: —</span>
+              </div>
+              <div class="panel-actions">
+                <label class="toggle-chk"><input type="checkbox" id="chk-offline-tiles" /> Offline Cache Only</label>
+                <button id="btn-map-layer" class="btn btn-sm" type="button">Layer: Map</button>
+                <button id="btn-map-recenter" class="btn btn-sm" type="button">Recenter</button>
+              </div>
+            </div>
+            <div class="map-wrap">
+              <div id="leaflet-map"></div>
+              <canvas id="grid-fallback-canvas"></canvas>
+            </div>
+          </article>
+        </section>
+
+        <!-- VIEW 2: FULL MAP & LOCATIONS -->
+        <section class="view-pane" id="view-MAP">
+          <div class="map-view-layout">
+            <div id="map-full-slot" class="map-full-slot"></div>
+            <aside class="panel location-table-panel">
+              <div class="panel-header">
+                <h2>Marked Detection Locations</h2>
+              </div>
+              <div id="location-pins-list" class="location-pins-list tabular">
+                <div class="empty-state">No geolocated detections yet.</div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- VIEW 3: ALERTS & DETECTION DETAIL -->
+        <section class="view-pane" id="view-ALERTS">
+          <div class="alerts-split">
+            <section class="panel alert-queue-panel">
+              <div class="panel-header">
+                <h2>Alert Queue</h2>
+                <div class="sev-counts tabular" id="sev-counts">
+                  <span class="cnt critical">C:0</span>
+                  <span class="cnt high">H:0</span>
+                  <span class="cnt medium">M:0</span>
+                  <span class="cnt low">L:0</span>
+                </div>
+              </div>
+              <div class="filter-bar">
+                <select id="filter-severity" class="select-ctrl" aria-label="Filter by severity">
+                  <option value="ALL">All severities</option>
+                  <option value="Critical">Critical</option>
+                  <option value="High">High</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Low">Low</option>
+                </select>
+                <select id="filter-status" class="select-ctrl" aria-label="Filter by status">
+                  <option value="ALL">All statuses</option>
+                  <option value="New">New</option>
+                  <option value="Acknowledged">Acknowledged</option>
+                  <option value="Investigating">Investigating</option>
+                  <option value="Resolved">Resolved</option>
+                  <option value="Dismissed">Dismissed</option>
+                </select>
+                <select id="filter-window" class="select-ctrl" aria-label="Filter by time window">
+                  <option value="0">All time</option>
+                  <option value="5">Last 5m</option>
+                  <option value="15">Last 15m</option>
+                  <option value="60">Last 1h</option>
+                </select>
+              </div>
+              <div class="alert-list" id="alert-list" role="list">
+                <div class="empty-state">No detections recorded in this session.</div>
+              </div>
+            </section>
+
+            <section class="panel detail-panel">
+              <div class="panel-header">
+                <h2>Detection Detail &amp; Actions</h2>
+              </div>
+              <div id="detail-content" class="detail-content">
+                <div class="empty-state">Select an alert from the queue or map to inspect snapshots, evidence scores, and take action.</div>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- VIEW 4: SENSORS & UAV HEALTH -->
+        <section class="view-pane" id="view-SENSORS">
+          <div class="sensors-grid">
+            <section class="panel">
+              <div class="panel-header">
+                <h2>UAV &amp; Sensor Telemetry</h2>
+                <span class="source-tag" id="gps-origin-tag">No UAV GPS</span>
+              </div>
+              <div class="kv-grid tabular">
+                <div class="kv"><span>Battery</span><strong id="uav-battery">Unavailable</strong></div>
+                <div class="kv"><span>Link / RSSI</span><strong id="uav-link">Offline</strong></div>
+                <div class="kv"><span>UAV GPS</span><strong id="uav-gps">No fix</strong></div>
+                <div class="kv"><span>Altitude AGL</span><strong id="uav-alt">Unavailable</strong></div>
+                <div class="kv"><span>Speed / Heading</span><strong id="uav-kinematics">Unavailable</strong></div>
+                <div class="kv"><span>Operator Browser GPS</span><strong id="browser-gps-status">Acquiring…</strong></div>
+                <div class="kv"><span>ESP32-CAM</span><strong id="health-cam">Disconnected</strong></div>
+                <div class="kv"><span>AMG8833 (ESP32-S3)</span><strong id="health-amg">Disconnected</strong></div>
+                <div class="kv wide"><span>AI Processing Pipeline</span><strong id="health-ai">Thermal-only (backend offline)</strong></div>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-header">
+                <h2>Vercel Remote Tunnel Setup</h2>
+              </div>
+              <div class="tunnel-guide">
+                <p>To stream from your laptop's ESP32-S3 + ESP32-CAM to this dashboard hosted on <strong>Vercel</strong>:</p>
+                <ol>
+                  <li>Power on your ESP32-S3 and ESP32-CAM on your laptop hotspot.</li>
+                  <li>Run <code>start_vercel_tunnel.bat</code> (or <code>cloudflared tunnel --url http://localhost:8765</code>).</li>
+                  <li>Copy the <code>https://xxxx.trycloudflare.com</code> URL into the top connection bar and click <strong>Connect</strong>.</li>
+                </ol>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- VIEW 5: TIMELINE & REPLAY -->
+        <section class="view-pane" id="view-TIMELINE">
+          <section class="panel full-panel">
+            <div class="panel-header">
+              <h2>Mission Timeline &amp; Session Replay</h2>
+              <div class="replay-group">
+                <select id="replay-mission-select" class="select-ctrl" aria-label="Recorded Mission Replay">
+                  <option value="">Replay session…</option>
+                </select>
+                <select id="replay-speed" class="select-ctrl" aria-label="Replay speed">
+                  <option value="1">1×</option>
+                  <option value="2">2×</option>
+                  <option value="4">4×</option>
+                </select>
+                <button id="btn-replay-toggle" class="btn btn-sm" type="button">Replay</button>
+              </div>
+            </div>
+            <div id="timeline-list" class="timeline-list">
+              <div class="empty-state">No mission events recorded yet.</div>
+            </div>
+          </section>
+        </section>
+
+        <!-- VIEW 6: ANALYTICS & EXPORT -->
+        <section class="view-pane" id="view-ANALYTICS">
+          <section class="panel full-panel">
+            <div class="panel-header">
+              <h2>Detection Statistics &amp; Mission Export</h2>
+            </div>
+            <div id="stats-content" class="stats-content"></div>
+            <div class="export-bar">
+              <button id="btn-summary-modal" class="btn btn-primary" type="button">Mission Summary / PDF</button>
+              <button id="btn-export-csv" class="btn" type="button">Export CSV</button>
+              <button id="btn-export-geojson" class="btn" type="button">Export GeoJSON</button>
+              <button id="btn-export-zip" class="btn" type="button">Export ZIP (Snapshots)</button>
+            </div>
+          </section>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Mission Summary Print/PDF Modal -->
+  <div class="modal-backdrop hidden" id="summary-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Mission Summary Report</h2>
+        <div class="panel-actions">
+          <button id="btn-print-summary" class="btn btn-primary" type="button">Print / Save PDF</button>
+          <button id="btn-close-summary" class="btn" type="button">Close</button>
+        </div>
+      </div>
+      <div id="summary-body" class="summary-body"></div>
+    </div>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
