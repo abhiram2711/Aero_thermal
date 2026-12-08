@@ -470,13 +470,17 @@ html, body {
   #ws-url-input { flex: 1; min-width: 160px; width: auto; }
   .clocks { border-left: none; padding-left: 0; text-align: left; }
   .workspace { grid-template-columns: 1fr; }
-  .side-nav { flex-direction: row; overflow-x: auto; gap: 6px; padding: 6px; }
+  .sidebar { display: contents; }
+  .side-nav { order: 1; flex-direction: row; overflow-x: auto; gap: 6px; padding: 6px; }
+  .main-stage { order: 2; }
+  .side-summary { order: 3; flex: none; }
   .nav-item { width: auto; white-space: nowrap; flex-shrink: 0; gap: 6px; }
-  .side-summary { order: 2; }
-  .overview-feeds, .map-view-layout, .alerts-split, .sensors-grid { grid-template-columns: 1fr; }
+  .overview-feeds, .map-view-layout, .alerts-split, .sensors-grid { grid-template-columns: 1fr; flex: none; }
+  .feed-panel { height: auto; flex: none; }
+  .overview-map-panel { height: auto; flex: none; }
   .panel-header { flex-wrap: wrap; }
   .panel-footer { flex-wrap: wrap; }
   .input-sm { width: 100%; flex: 1; min-width: 120px; }
-  .viewport { min-height: 240px; }
-  .map-wrap { min-height: 300px; }
+  .viewport { height: 240px; min-height: 240px; flex: none; }
+  .map-wrap { height: 300px; min-height: 300px; flex: none; }
 }
