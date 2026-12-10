@@ -123,6 +123,8 @@ class SarConsoleApp {
       btnCamSet: document.getElementById('btn-cam-set'),
       camErrorMsg: document.getElementById('cam-error-msg'),
       camMeta: document.getElementById('cam-meta'),
+      btnCamRotate: document.getElementById('btn-cam-rotate'),
+      btnCamRes: document.getElementById('btn-cam-res'),
       btnFlashToggle: document.getElementById('btn-flash-toggle'),
       chkBoxes: document.getElementById('chk-boxes'),
       chkLabels: document.getElementById('chk-labels'),
@@ -256,6 +258,20 @@ class SarConsoleApp {
     this.el.chkBoxes.addEventListener('change', (e) => this.ui.set({ showBoxes: e.target.checked }));
     this.el.chkLabels.addEventListener('change', (e) => this.ui.set({ showLabels: e.target.checked }));
     this.el.chkConf.addEventListener('change', (e) => this.ui.set({ showConf: e.target.checked }));
+
+    this.camRotation = 0;
+    this.el.btnCamRotate.addEventListener('click', () => {
+      this.camRotation = (this.camRotation + 90) % 360;
+      this.el.btnCamRotate.textContent = `Rotate: ${this.camRotation}°`;
+      this.wsBridge.sendCommand({ cmd: 'SET_CAM_ROTATION', deg: this.camRotation });
+    });
+
+    this.camScale = 2;
+    this.el.btnCamRes.addEventListener('click', () => {
+      this.camScale = this.camScale === 2 ? 1 : 2;
+      this.el.btnCamRes.textContent = this.camScale === 2 ? 'Res: 2× HD' : 'Res: Native';
+      this.wsBridge.sendCommand({ cmd: 'SET_CAM_SCALE', scale: this.camScale });
+    });
 
     this.el.btnFlashToggle.addEventListener('click', () => {
       const next = !this.ui.state.flashOn;
@@ -616,10 +632,14 @@ class SarConsoleApp {
     // Left Sidebar Situational Summary & Nav Badges
     this.el.sideHumans.textContent = `${totalHumans} (${confirmedHumans} RGB+IR, ${thermalCandidates} IR)`;
     this.el.sideLocation.textContent = locText;
-    this.el.sideMapLink.innerHTML =
-      activeLat != null
-        ? `<a href="https://www.google.com/maps?q=${activeLat},${activeLon}" target="_blank" rel="noopener">Open Google Maps ↗</a>`
-        : 'Unavailable';
+    const mapLinkKey = activeLat != null ? `${activeLat.toFixed(6)},${activeLon.toFixed(6)}` : 'none';
+    if (this.lastSideMapKey !== mapLinkKey) {
+      this.lastSideMapKey = mapLinkKey;
+      this.el.sideMapLink.innerHTML =
+        activeLat != null
+          ? `<a href="https://www.google.com/maps?q=${activeLat},${activeLon}" target="_blank" rel="noopener">Open Google Maps ↗</a>`
+          : 'Unavailable';
+    }
     this.el.sideServerLink.textContent = s.sessionMode === 'Live' ? `${this.el.wsUrlInput.value.trim()} (${s.latencyMs ?? '—'} ms)` : s.sessionMode;
 
     const camH = s.sensorHealth.esp32_cam;
@@ -673,7 +693,10 @@ class SarConsoleApp {
     const liveMjpeg = Boolean((s.camUrl || this.activeCamUrl) && mjpegHasPixels && s.sessionMode === 'Live');
     this.el.camStreamStatus.textContent = liveMjpeg ? 'Live RGB' : 'Offline';
     this.el.camStreamStatus.className = `status-pill ${liveMjpeg ? 'live' : ''}`;
-    this.el.camMeta.textContent = `640×480 · ${camH.last_frame_utc ? camH.last_frame_utc.slice(11, 19) + 'Z' : '—'}`;
+    const resW = this.el.opticalMjpeg.naturalWidth || camH.width;
+    const resH = this.el.opticalMjpeg.naturalHeight || camH.height;
+    const resLabel = resW && resH ? `${resW}×${resH}` : '—';
+    this.el.camMeta.textContent = `${resLabel} · ${camH.last_frame_utc ? camH.last_frame_utc.slice(11, 19) + 'Z' : '—'}`;
     this.optical.render({ liveMjpeg, targets: dets, showBoxes: u.showBoxes, showLabels: u.showLabels, showConf: u.showConf });
 
     const tStats = this.thermal.render(s.thermalMatrix, s.thermalBlobs);

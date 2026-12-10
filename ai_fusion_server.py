@@ -45,6 +45,10 @@ class SharedState:
         self.lock = threading.Lock()
         self.cam_url: str = DEFAULT_CAM_URL
         self.cam_url_override: bool = False
+        self.cam_rotation: int = 0  # 0 | 90 | 180 | 270
+        self.cam_scale: int = 2     # 1 (native) or 2 (2x cubic upscale when width < 1024)
+        self.cam_width: int = 0
+        self.cam_height: int = 0
         self.cam_connected: bool = False
         self.cam_last_frame_utc: Optional[str] = None
         self.cam_error: Optional[str] = "Awaiting stream"
@@ -146,9 +150,29 @@ class CameraGrabber(threading.Thread):
                 time.sleep(0.5)
                 continue
 
-            ok_enc, jpg = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
+            with state.lock:
+                rot = state.cam_rotation
+                scale = state.cam_scale
+            if rot == 90:
+                frame = cv2.rotate(frame, cv2.ROTATE_90_CLOCKWISE)
+            elif rot == 180:
+                frame = cv2.rotate(frame, cv2.ROTATE_180)
+            elif rot == 270:
+                frame = cv2.rotate(frame, cv2.ROTATE_90_COUNTERCLOCKWISE)
+
+            out_frame = frame
+            if scale == 2 and frame.shape[1] < 1024:
+                out_frame = cv2.resize(
+                    frame,
+                    (frame.shape[1] * 2, frame.shape[0] * 2),
+                    interpolation=cv2.INTER_CUBIC,
+                )
+
+            ok_enc, jpg = cv2.imencode(".jpg", out_frame, [int(cv2.IMWRITE_JPEG_QUALITY), 82])
             with state.lock:
                 state.latest_frame = frame
+                state.cam_width = int(out_frame.shape[1])
+                state.cam_height = int(out_frame.shape[0])
                 if ok_enc:
                     state.latest_jpeg = jpg.tobytes()
                 state.cam_connected = True
@@ -445,6 +469,18 @@ async def dashboard_ws_handler(request: web.Request) -> web.WebSocketResponse:
                         state.cam_url_override = True
                         state.latest_frame = None
                     log.info("Updated ESP32-CAM stream URL to: %s", new_url)
+            elif action == "SET_CAM_ROTATION":
+                deg = int(parsed.get("deg", 0)) % 360
+                if deg in (0, 90, 180, 270):
+                    with state.lock:
+                        state.cam_rotation = deg
+                    log.info("Updated ESP32-CAM rotation to %d deg", deg)
+            elif action == "SET_CAM_SCALE":
+                sc = int(parsed.get("scale", 2))
+                if sc in (1, 2):
+                    with state.lock:
+                        state.cam_scale = sc
+                    log.info("Updated ESP32-CAM display scale to %dx", sc)
             elif action == "SET_OPERATOR_GPS" and parsed.get("lat") is not None and parsed.get("lon") is not None:
                 with state.lock:
                     state.operator_gps = {
@@ -689,7 +725,14 @@ async def broadcast_loop(detector: PersonDetector, tracker: PersistenceTracker) 
                     "uav_telemetry": uav_snap,
                     "sensor_health": {
                         "esp32_s3": {"connected": esp32_ok, "last_frame_utc": esp32_utc, "error": esp32_err},
-                        "esp32_cam": {"connected": cam_ok, "last_frame_utc": cam_utc, "url": cam_url, "error": cam_err},
+                        "esp32_cam": {
+                            "connected": cam_ok,
+                            "last_frame_utc": cam_utc,
+                            "url": cam_url,
+                            "error": cam_err,
+                            "width": state.cam_width or None,
+                            "height": state.cam_height or None,
+                        },
                     },
                     "alerts": state.cached_alerts,
                     "timeline": state.cached_timeline,

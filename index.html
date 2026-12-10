@@ -146,12 +146,14 @@
                   <label class="toggle-chk"><input type="checkbox" id="chk-boxes" checked /> Boxes</label>
                   <label class="toggle-chk"><input type="checkbox" id="chk-labels" checked /> Labels</label>
                   <label class="toggle-chk"><input type="checkbox" id="chk-conf" checked /> Conf</label>
+                  <button id="btn-cam-rotate" class="btn btn-sm" type="button">Rotate: 0°</button>
+                  <button id="btn-cam-res" class="btn btn-sm" type="button">Res: 2× HD</button>
                   <button id="btn-flash-toggle" class="btn btn-sm" type="button">Flash: Off</button>
                 </div>
               </div>
               <div class="viewport">
                 <img id="optical-mjpeg" class="mjpeg-rgb" crossorigin="anonymous" alt="ESP32-CAM Live RGB Stream" />
-                <canvas id="optical-canvas" width="640" height="480"></canvas>
+                <canvas id="optical-canvas" width="1280" height="720"></canvas>
               </div>
               <div class="panel-footer">
                 <div class="cam-src-group">
@@ -159,7 +161,7 @@
                   <button id="btn-cam-set" class="btn btn-sm" type="button">SET CAM</button>
                   <span class="error-inline" id="cam-error-msg"></span>
                 </div>
-                <span class="meta-inline tabular" id="cam-meta">640×480 · —</span>
+                <span class="meta-inline tabular" id="cam-meta">— · —</span>
               </div>
             </article>
 

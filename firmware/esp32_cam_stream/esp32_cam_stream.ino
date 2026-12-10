@@ -95,9 +95,33 @@ void startStreamServer() {
     .user_ctx  = NULL
   };
 
+  httpd_uri_t res_uri = {
+    .uri       = "/res",
+    .method    = HTTP_GET,
+    .handler   = [](httpd_req_t* req) -> esp_err_t {
+      char query[32], val[16];
+      framesize_t fs = FRAMESIZE_HD;
+      if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+          httpd_query_key_value(query, "size", val, sizeof(val)) == ESP_OK) {
+        if (strcmp(val, "vga") == 0) fs = FRAMESIZE_VGA;
+        else if (strcmp(val, "svga") == 0) fs = FRAMESIZE_SVGA;
+        else if (strcmp(val, "xga") == 0) fs = FRAMESIZE_XGA;
+        else if (strcmp(val, "hd") == 0) fs = FRAMESIZE_HD;
+        else if (strcmp(val, "uxga") == 0) fs = FRAMESIZE_UXGA;
+      }
+      sensor_t* s = esp_camera_sensor_get();
+      int rc = s ? s->set_framesize(s, fs) : -1;
+      httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+      httpd_resp_set_type(req, "application/json");
+      return httpd_resp_sendstr(req, rc == 0 ? "{\"ok\":true}" : "{\"ok\":false}");
+    },
+    .user_ctx  = NULL
+  };
+
   if (httpd_start(&stream_httpd, &config) == ESP_OK) {
     httpd_register_uri_handler(stream_httpd, &stream_uri);
     httpd_register_uri_handler(stream_httpd, &flash_uri);
+    httpd_register_uri_handler(stream_httpd, &res_uri);
     Serial.printf("[CAM] MJPEG stream ready at http://%s:81/stream\n", WiFi.localIP().toString().c_str());
   } else {
     Serial.println("[ERR] Failed to start HTTP stream server");
@@ -132,7 +156,7 @@ void setup() {
   config.pin_reset    = RESET_GPIO_NUM;
   config.xclk_freq_hz = 20000000;
   config.pixel_format = PIXFORMAT_JPEG;
-  config.frame_size   = FRAMESIZE_VGA; // 640x480
+  config.frame_size   = FRAMESIZE_HD;  // 1280x720 (use /res?size=xga|svga|vga to adjust)
   config.jpeg_quality = 14;
   config.fb_count     = 2;
   config.grab_mode    = CAMERA_GRAB_LATEST;
